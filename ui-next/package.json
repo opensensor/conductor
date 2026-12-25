@@ -129,7 +129,7 @@
     "remark-gfm": "^4.0.0",
     "ts-key-enum": "^2.0.12",
     "url-parse": "^1.5.9",
-    "uuid": "^8.3.2",
+    "uuid": "^11.1.1",
     "xstate": "^4.38.3"
   },
   "devDependencies": {
@@ -225,7 +225,9 @@
       "baseline-browser-mapping": "2.11.31",
       "vis-timeline": "7.4.4",
       "vis-data": "7.1.9",
-      "mini-css-extract-plugin": "2.4.5"
+      "mini-css-extract-plugin": "2.4.5",
+      "parse5@7": "8.1.1",
+      "uuid@<11.1.1": "11.1.1"
     }
   },
   "packageManager": "pnpm@10.34.1+sha512.b58fbde6dca66a929538021581f648b4570b6ca19b18e7cbd7f2c07a7b24454155388dacdf08f2af3678e88a6d1fe04f9d609df24bf51735a060ea041b374ab7"

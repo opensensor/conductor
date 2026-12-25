@@ -28,6 +28,8 @@ overrides:
   cross-spawn@7: 7.1.1
   dompurify: 3.5.1
   baseline-browser-mapping: 2.11.31
+  parse5@7: 8.1.1
+  uuid@<11.1.1: 11.1.1
 
 importers:
 
@@ -172,8 +174,8 @@ importers:
         specifier: ^1.5.9
         version: 1.5.10
       uuid:
-        specifier: ^8.3.2
-        version: 8.3.2
+        specifier: ^11.1.1
+        version: 11.1.1
       xstate:
         specifier: ^4.38.3
         version: 4.38.3
@@ -2518,9 +2520,9 @@ packages:
     resolution: {integrity: sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw==}
     engines: {node: '>=0.12'}
 
-  entities@6.0.1:
-    resolution: {integrity: sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==}
-    engines: {node: '>=0.12'}
+  entities@9.0.0:
+    resolution: {integrity: sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==}
+    engines: {node: '>=20.19.0'}
 
   environment@1.1.0:
     resolution: {integrity: sha512-xUtoPkMggbz0MPyPiIWr1Kp4aeWJjDZ6SMvURhimjdZgsRuDplF5/s9hcgGhyXMhs+6vpnuoiZ2kFiu3FMnS8Q==}
@@ -3601,8 +3603,8 @@ packages:
     resolution: {integrity: sha512-ayCKvm/phCGxOkYRSCM82iDwct8/EonSEgCSxWxD7ve6jHggsFl4fZVQBPRNgQoKiuV/odhFrGzQXZwbifC8Rg==}
     engines: {node: '>=8'}
 
-  parse5@7.3.0:
-    resolution: {integrity: sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==}
+  parse5@8.1.1:
+    resolution: {integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==}
 
   path-exists@4.0.0:
     resolution: {integrity: sha512-ak9Qy5Q7jYb2Wwcey5Fpvg2KoAc/ZIhLSLOSBmRmygPsGwkVVt0fZa0qrtMz+m6tJTAHfZQ8FnmB4MG4LWy7/w==}
@@ -4374,14 +4376,8 @@ packages:
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  uuid@7.0.3:
-    resolution: {integrity: sha512-DPSke0pXhTZgoF/d+WSt2QaKMCFSfx7QegxEWT+JOuHF5aWrKEn0G+ztjuJg/gG8/ItK+rbPCD/yNv8yyih6Cg==}
-    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
-    hasBin: true
-
-  uuid@8.3.2:
-    resolution: {integrity: sha512-+NYs2QeMWy+GWFOEm9xnn6HCDp0l7QBD7ml8zLUmJ+93Q5NF0NocErnwkTkXVFNiX3/fpC6afS8Dhb/gz7R7eg==}
-    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+  uuid@11.1.1:
+    resolution: {integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==}
     hasBin: true
 
   v8-to-istanbul@9.3.0:
@@ -4400,7 +4396,7 @@ packages:
   vis-data@7.1.9:
     resolution: {integrity: sha512-COQsxlVrmcRIbZMMTYwD+C2bxYCFDNQ2EHESklPiInbD/Pk3JZ6qNL84Bp9wWjYjAzXfSlsNaFtRk+hO9yBPWA==}
     peerDependencies:
-      uuid: ^3.4.0 || ^7.0.0 || ^8.0.0 || ^9.0.0
+      uuid: 11.1.1
       vis-util: ^5.0.1
 
   vis-timeline@7.4.4:
@@ -4411,7 +4407,7 @@ packages:
       keycharm: ^0.3.0 || ^0.4.0
       moment: 2.31.0
       propagating-hammerjs: ^1.4.0 || ^2.0.0
-      uuid: ^3.4.0 || ^7.0.0
+      uuid: 11.1.1
       vis-data: 7.1.9
       vis-util: ^3.0.0 || ^4.0.0
 
@@ -6661,7 +6657,7 @@ snapshots:
 
   entities@4.5.0: {}
 
-  entities@6.0.1: {}
+  entities@9.0.0: {}
 
   environment@1.1.0: {}
 
@@ -7449,7 +7445,7 @@ snapshots:
       https-proxy-agent: 7.0.6
       is-potential-custom-element-name: 1.0.1
       nwsapi: 2.2.23
-      parse5: 7.3.0
+      parse5: 8.1.1
       rrweb-cssom: 0.8.0
       saxes: 6.0.0
       symbol-tree: 3.2.4
@@ -8102,9 +8098,9 @@ snapshots:
       json-parse-even-better-errors: 2.3.1
       lines-and-columns: 1.2.4
 
-  parse5@7.3.0:
+  parse5@8.1.1:
     dependencies:
-      entities: 6.0.1
+      entities: 9.0.0
 
   path-exists@4.0.0: {}
 
@@ -8361,9 +8357,9 @@ snapshots:
       propagating-hammerjs: 1.5.0
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
-      uuid: 7.0.3
-      vis-data: 7.1.9(uuid@7.0.3)(vis-util@4.3.4)
-      vis-timeline: 7.4.4(@egjs/hammerjs@2.0.17)(component-emitter@1.3.1)(keycharm@0.3.1)(moment@2.31.0)(propagating-hammerjs@1.5.0)(uuid@7.0.3)(vis-data@7.1.9(uuid@7.0.3)(vis-util@4.3.4))(vis-util@4.3.4)
+      uuid: 11.1.1
+      vis-data: 7.1.9(uuid@11.1.1)(vis-util@4.3.4)
+      vis-timeline: 7.4.4(@egjs/hammerjs@2.0.17)(component-emitter@1.3.1)(keycharm@0.3.1)(moment@2.31.0)(propagating-hammerjs@1.5.0)(uuid@11.1.1)(vis-data@7.1.9(uuid@11.1.1)(vis-util@4.3.4))(vis-util@4.3.4)
       vis-util: 4.3.4
 
   react@18.3.1:
@@ -9027,9 +9023,7 @@ snapshots:
     dependencies:
       react: 18.3.1
 
-  uuid@7.0.3: {}
-
-  uuid@8.3.2: {}
+  uuid@11.1.1: {}
 
   v8-to-istanbul@9.3.0:
     dependencies:
@@ -9064,20 +9058,20 @@ snapshots:
       d3-time: 3.1.0
       d3-timer: 3.0.1
 
-  vis-data@7.1.9(uuid@7.0.3)(vis-util@4.3.4):
+  vis-data@7.1.9(uuid@11.1.1)(vis-util@4.3.4):
     dependencies:
-      uuid: 7.0.3
+      uuid: 11.1.1
       vis-util: 4.3.4
 
-  vis-timeline@7.4.4(@egjs/hammerjs@2.0.17)(component-emitter@1.3.1)(keycharm@0.3.1)(moment@2.31.0)(propagating-hammerjs@1.5.0)(uuid@7.0.3)(vis-data@7.1.9(uuid@7.0.3)(vis-util@4.3.4))(vis-util@4.3.4):
+  vis-timeline@7.4.4(@egjs/hammerjs@2.0.17)(component-emitter@1.3.1)(keycharm@0.3.1)(moment@2.31.0)(propagating-hammerjs@1.5.0)(uuid@11.1.1)(vis-data@7.1.9(uuid@11.1.1)(vis-util@4.3.4))(vis-util@4.3.4):
     dependencies:
       '@egjs/hammerjs': 2.0.17
       component-emitter: 1.3.1
       keycharm: 0.3.1
       moment: 2.31.0
       propagating-hammerjs: 1.5.0
-      uuid: 7.0.3
-      vis-data: 7.1.9(uuid@7.0.3)(vis-util@4.3.4)
+      uuid: 11.1.1
+      vis-data: 7.1.9(uuid@11.1.1)(vis-util@4.3.4)
       vis-util: 4.3.4
 
   vis-util@4.3.4: {}
