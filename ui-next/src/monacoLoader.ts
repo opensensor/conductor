@@ -20,6 +20,8 @@ const monacoEditorCdnVersion = monacoEditorVersionRange.replace(/^[^\d]*/, "");
 
 loader.config({
   paths: {
-    vs: `https://cdn.jsdelivr.net/npm/monaco-editor@${monacoEditorCdnVersion}/min/vs`,
+    vs:
+      import.meta.env.VITE_MONACO_VS_PATH ||
+      `https://cdn.jsdelivr.net/npm/monaco-editor@${monacoEditorCdnVersion}/min/vs`,
   },
 });

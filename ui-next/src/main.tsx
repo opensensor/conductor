@@ -8,7 +8,7 @@ import { HotkeysProvider } from "react-hotkeys-hook";
 import { QueryClientProvider } from "react-query";
 import { ReactQueryDevtools } from "react-query/devtools";
 import { RouterProvider } from "react-router";
-import { logger } from "utils";
+import "./sentry";
 import {
   HOT_KEYS_SIDEBAR,
   HOT_KEYS_WORKFLOW_DEFINITION,
@@ -30,8 +30,6 @@ if (import.meta.env.VITE_XSTATE_INSPECT === "true") {
     iframe: false, // open in new window
   });
 }
-
-logger.log("Monitoring disabled");
 
 const rootElement = document.getElementById("root");
 if (!rootElement) {

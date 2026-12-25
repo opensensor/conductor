@@ -193,7 +193,11 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       outDir: "dist",
-      sourcemap: !!process.env.E2E_COVERAGE,
+      assetsDir: process.env.VITE_ASSETS_DIR || "assets",
+      sourcemap:
+        process.env.SENTRY_PRIVATE_MAPS === "true"
+          ? "hidden"
+          : !!process.env.E2E_COVERAGE,
     },
     test: {
       globals: true,
