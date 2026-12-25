@@ -182,6 +182,8 @@ test.describe("schema pickers", () => {
     await section.getByLabel("Input Schema").click();
     await expect(page.getByRole("option")).toHaveCount(0);
     await page.keyboard.press("Escape");
+    await section.getByLabel("Input Schema").blur();
+    await page.mouse.move(0, 0);
 
     await expect(section).toHaveScreenshot(
       "task-def-schema-pickers-no-registry.png",
@@ -202,6 +204,8 @@ test.describe("schema pickers", () => {
       "shipment_event",
     ]);
     await page.keyboard.press("Escape");
+    await section.getByLabel("Input Schema").blur();
+    await page.mouse.move(0, 0);
 
     await expect(section).toHaveScreenshot("task-def-schema-pickers.png");
   });
