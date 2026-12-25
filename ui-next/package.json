@@ -130,6 +130,7 @@
     "ts-key-enum": "^2.0.12",
     "url-parse": "^1.5.9",
     "uuid": "^11.1.1",
+    "xss": "^1.0.17",
     "xstate": "^4.38.3"
   },
   "devDependencies": {
