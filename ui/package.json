@@ -82,7 +82,13 @@
     "ejs": "^3.1.7",
     "jsdom/ws": "^7.5.10",
     "webpack-dev-server/ws": "^8.17.1",
-    "websocket-driver": "0.8.3"
+    "websocket-driver": "0.8.3",
+    "**/@microsoft/api-extractor/semver": "7.8.6",
+    "**/@rushstack/node-core-library/semver": "7.8.6",
+    "**/@vue/language-core/minimatch": "11.0.23",
+    "serialize-javascript": "7.1.6",
+    "uuid": "11.1.1",
+    "@tootallnate/once": "2.0.1"
   },
   "devDependencies": {
     "@babel/core": "^7.18.2",
@@ -92,7 +98,7 @@
     "@playwright/test": "^1.60.0",
     "@testing-library/jest-dom": "5.17.0",
     "http-server": "^14.1.1",
-    "js-yaml": "4.1.0",
+    "js-yaml": "4.3.3",
     "prettier": "^2.2.1",
     "sass": "^1.49.9",
     "serve": "^14.2.6",
@@ -105,6 +111,14 @@
   "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e",
   "overrides": {
     "websocket-driver": "0.8.3",
-    "nth-check": "2.1.1"
+    "nth-check": "2.1.1",
+    "ajv@6": "6.15.1",
+    "brace-expansion@1": "1.1.22",
+    "qs@6": "6.16.3",
+    "semver@7": "7.8.6",
+    "minimatch@9": "11.0.23",
+    "serialize-javascript": "7.1.6",
+    "uuid": "11.1.1",
+    "@tootallnate/once": "2.0.1"
   }
 }
