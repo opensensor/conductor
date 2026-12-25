@@ -13,6 +13,7 @@
 apply plugin: 'groovy'
 
 dependencies {
+    compileOnly "org.checkerframework:checker-qual:3.43.0"
     implementation project(':conductor-common')
 
     compileOnly 'org.springframework.boot:spring-boot-starter'

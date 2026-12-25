@@ -49,19 +49,6 @@ export const BaseLayout = ({
       ? null
       : (apiVersion ?? null);
   const {
-    data: apiVersion,
-    isLoading: apiVersionLoading,
-    isError: apiVersionError,
-  } = useAPIReleaseVersion();
-  // undefined = still loading (sidebar shows skeleton)
-  // null      = settled without data / error (sidebar shows just uiVersion)
-  // string    = loaded successfully
-  const resolvedApiVersion = apiVersionLoading
-    ? undefined
-    : apiVersionError
-      ? null
-      : (apiVersion ?? null);
-  const {
     toggleMenu,
     isMobile,
     hideSideBar,
