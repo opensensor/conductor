@@ -35,7 +35,7 @@ RUN if [ "$PREBUILT" = "true" ]; then \
 # ===========================================================================================================
 # 1. UI builder stage
 # ===========================================================================================================
-FROM node:lts AS ui-builder
+FROM docker.io/node:24.24.0-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f AS ui-builder
 
 ARG PREBUILT=false
 ARG SKIP_UI=false
@@ -49,7 +49,7 @@ RUN if [ "$SKIP_UI" = "true" ]; then \
       mkdir -p dist && echo "UI build skipped (SKIP_UI=true)"; \
     elif [ "$PREBUILT" = "false" ]; then \
       corepack enable && \
-      pnpm install && \
+      pnpm install --frozen-lockfile && \
       NODE_OPTIONS=--max-old-space-size=4096 pnpm build; \
     else \
       echo "Using pre-built UI assets"; \

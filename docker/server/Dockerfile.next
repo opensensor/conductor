@@ -40,7 +40,7 @@ RUN if [ "$PREBUILT" = "true" ]; then \
 # ===========================================================================================================
 # 1. UI builder stage  (ui-next — pnpm + Vite)
 # ===========================================================================================================
-FROM node:22 AS ui-builder
+FROM docker.io/node:24.24.0-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f AS ui-builder
 
 ARG PREBUILT=false
 
