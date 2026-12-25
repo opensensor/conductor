@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.http.HttpHost;
 import org.conductoross.conductor.es8.config.ElasticSearchProperties;
@@ -24,11 +25,15 @@ import org.junit.After;
 import org.junit.Test;
 import org.springframework.core.retry.RetryTemplate;
 
+import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import co.elastic.clients.json.jackson.JacksonJsonpMapper;
+import co.elastic.clients.transport.rest_client.RestClientTransport;
 import com.sun.net.httpserver.HttpServer;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ElasticSearchRestDAOV8ResourceExistenceTest {
@@ -45,6 +50,47 @@ public class ElasticSearchRestDAOV8ResourceExistenceTest {
         }
         if (server != null) {
             server.stop(0);
+        }
+    }
+
+    @Test
+    public void legacyTemplateLookupRetriesServerErrorButStopsOnMissingTemplate() throws Exception {
+        AtomicInteger requests = new AtomicInteger();
+        startServer(
+                exchange -> {
+                    int status = requests.incrementAndGet() == 1 ? 500 : 404;
+                    byte[] body =
+                            ("{\"error\":{\"type\":\"test_exception\",\"reason\":\"fixture\"},\"status\":"
+                                            + status
+                                            + "}")
+                                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.getResponseHeaders().add("X-Elastic-Product", "Elasticsearch");
+                    exchange.sendResponseHeaders(status, body.length);
+                    exchange.getResponseBody().write(body);
+                    exchange.close();
+                });
+        try (var transport =
+                new RestClientTransport(
+                        RestClient.builder(
+                                        new HttpHost(
+                                                "127.0.0.1", server.getAddress().getPort(), "http"))
+                                .build(),
+                        new JacksonJsonpMapper())) {
+            var indexes =
+                    new Es8IndexManagementSupport(
+                            new ElasticsearchClient(transport),
+                            new RetryTemplate(),
+                            new ElasticSearchProperties(),
+                            new ObjectMapper(),
+                            "test",
+                            "workflow",
+                            "task",
+                            "log",
+                            "message",
+                            "event");
+            assertNull(indexes.getIndexTemplate("template_workflow"));
+            assertEquals(2, requests.get());
         }
     }
 

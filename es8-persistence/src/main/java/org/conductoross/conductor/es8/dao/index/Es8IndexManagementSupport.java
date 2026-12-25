@@ -231,24 +231,27 @@ class Es8IndexManagementSupport {
                 replacementTemplateName);
     }
 
-    private IndexTemplateItem getIndexTemplate(String templateName) throws IOException {
-        try {
-            var response =
-                    executeWithRetry(
-                            () ->
-                                    elasticSearchClient
-                                            .indices()
-                                            .getIndexTemplate(r -> r.name(templateName)));
-            if (response.indexTemplates() == null || response.indexTemplates().isEmpty()) {
-                return null;
-            }
-            return response.indexTemplates().getFirst();
-        } catch (ElasticsearchException e) {
-            if (e.status() == HttpStatus.SC_NOT_FOUND) {
-                return null;
-            }
-            throw e;
-        }
+    IndexTemplateItem getIndexTemplate(String templateName) throws IOException {
+        return executeWithRetry(
+                () -> {
+                    try {
+                        var response =
+                                elasticSearchClient
+                                        .indices()
+                                        .getIndexTemplate(r -> r.name(templateName));
+                        var templates = response.indexTemplates();
+                        return templates == null || templates.isEmpty()
+                                ? null
+                                : templates.getFirst();
+                    } catch (ElasticsearchException e) {
+                        // Missing legacy templates are normal on every startup after migration.
+                        // Handle absence inside the retry callback so only failures incur backoff.
+                        if (e.status() == HttpStatus.SC_NOT_FOUND) {
+                            return null;
+                        }
+                        throw e;
+                    }
+                });
     }
 
     private void createWorkflowIndex() throws IOException {
