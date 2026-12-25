@@ -27,7 +27,8 @@ import org.elasticsearch.client.Request;
 import org.elasticsearch.client.RestClient;
 import org.junit.After;
 import org.junit.Test;
-import org.springframework.retry.support.RetryTemplate;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
 
 import com.netflix.conductor.common.metadata.tasks.TaskExecLog;
 
@@ -177,12 +178,13 @@ public class JournalRequestIdentityTest {
                                                         "Bearer synthetic-test-only"));
         ElasticsearchClient request = JournalRequestIdentity.forWrite(source, profile());
         AtomicInteger applicationAttempts = new AtomicInteger();
-        RetryTemplate.builder()
-                .maxAttempts(3)
-                .fixedBackoff(1)
-                .build()
+        new RetryTemplate(
+                        RetryPolicy.builder()
+                                .maxRetries(2)
+                                .delay(java.time.Duration.ofMillis(1))
+                                .build())
                 .execute(
-                        context -> {
+                        () -> {
                             applicationAttempts.incrementAndGet();
                             return request.index(
                                     index ->
@@ -260,9 +262,13 @@ public class JournalRequestIdentityTest {
         ElasticSearchRestDAOV8 dao =
                 new ElasticSearchRestDAOV8(
                         new ElasticSearchV8Configuration().elasticRestClientBuilder(properties),
-                        RetryTemplate.builder().maxAttempts(2).fixedBackoff(1).build(),
+                        new RetryTemplate(
+                                RetryPolicy.builder()
+                                        .maxRetries(1)
+                                        .delay(java.time.Duration.ofMillis(1))
+                                        .build()),
                         properties,
-                        mapper);
+                        tools.jackson.databind.json.JsonMapper.builder().build());
         daos.add(dao);
         TaskExecLog log = new TaskExecLog();
         log.setTaskId("task-id");

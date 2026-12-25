@@ -26,7 +26,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.conductoross.conductor.es8.config.ElasticSearchProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.retry.support.RetryTemplate;
+import org.springframework.core.retry.RetryTemplate;
 
 import com.netflix.conductor.metrics.Monitors;
 
@@ -137,7 +137,7 @@ class Es8BulkIngestionSupport {
                 JournalRequestIdentity.forWrite(elasticSearchClient, properties);
         try {
             retryTemplate.execute(
-                    context -> {
+                    () -> {
                         requestClient.index(
                                 i -> {
                                     i.index(index).document(doc).refresh(refreshPolicy);
@@ -220,7 +220,7 @@ class Es8BulkIngestionSupport {
                         logger.error("Bulk indexing failed for doc type {}", docType, failure);
                         try {
                             retryTemplate.execute(
-                                    context -> {
+                                    () -> {
                                         elasticSearchClient.bulk(request);
                                         return null;
                                     });
@@ -286,7 +286,7 @@ class Es8BulkIngestionSupport {
         }
         try {
             retryTemplate.execute(
-                    context -> {
+                    () -> {
                         elasticSearchClient.bulk(b -> b.operations(failedOperations));
                         return null;
                     });

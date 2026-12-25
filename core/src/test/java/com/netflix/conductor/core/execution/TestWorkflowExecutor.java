@@ -15,7 +15,10 @@ package com.netflix.conductor.core.execution;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import org.conductoross.conductor.common.metadata.agent.AgentStartRequest;
@@ -65,7 +68,7 @@ import com.netflix.conductor.model.TaskModel;
 import com.netflix.conductor.model.WorkflowModel;
 import com.netflix.conductor.service.ExecutionLockService;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import static com.netflix.conductor.common.metadata.tasks.TaskType.*;
 import static com.netflix.conductor.core.utils.Utils.DECIDER_QUEUE;
@@ -144,6 +147,11 @@ public class TestWorkflowExecutor {
             };
         }
 
+        @Bean(TASK_TYPE_SWITCH)
+        public Switch switchBean() {
+            return new Switch();
+        }
+
         @Bean
         public SystemTaskRegistry systemTaskRegistry(Set<WorkflowSystemTask> tasks) {
             return new SystemTaskRegistry(tasks);
@@ -213,6 +221,8 @@ public class TestWorkflowExecutor {
         when(properties.getWorkflowOffsetTimeout()).thenReturn(Duration.ofSeconds(30));
         when(properties.getLockLeaseTime()).thenReturn(Duration.ofSeconds(30));
         when(properties.getLockTimeToTry()).thenReturn(Duration.ofMillis(500));
+        // a worker's update writes the task unless it finished meanwhile; by default it did not
+        when(executionDAOFacade.updateTaskIfNotTerminal(any(TaskModel.class))).thenReturn(true);
 
         workflowExecutor =
                 new WorkflowExecutorOps(
@@ -837,6 +847,51 @@ public class TestWorkflowExecutor {
         assertEquals(
                 workflow.getWorkflowId(), argumentCaptor.getAllValues().get(1).getWorkflowId());
         assertEquals(workflowDef, argumentCaptor.getAllValues().get(1).getWorkflowDefinition());
+    }
+
+    @Test
+    public void testSkipTaskPopulatesTaskModelFields() {
+        WorkflowTask workflowTask = new WorkflowTask();
+        workflowTask.setName("test_task");
+        workflowTask.setTaskReferenceName("task_ref");
+        workflowTask.setType(TaskType.SIMPLE.name());
+
+        WorkflowDef workflowDef = new WorkflowDef();
+        workflowDef.setName("testDef");
+        workflowDef.setVersion(1);
+        workflowDef.getTasks().add(workflowTask);
+
+        WorkflowModel workflow = new WorkflowModel();
+        workflow.setWorkflowDefinition(workflowDef);
+        workflow.setWorkflowId("test-workflow-id");
+        workflow.setStatus(WorkflowModel.Status.RUNNING);
+        workflow.setCorrelationId("test-corr");
+
+        when(executionDAOFacade.getWorkflowModel(anyString(), anyBoolean())).thenReturn(workflow);
+        when(executionLockService.acquireLock(anyString())).thenReturn(false);
+
+        List<TaskModel> createdTasks = new ArrayList<>();
+        when(executionDAOFacade.createTasks(anyList()))
+                .thenAnswer(
+                        invocation -> {
+                            createdTasks.addAll(invocation.getArgument(0));
+                            return new ArrayList<>(createdTasks);
+                        });
+
+        workflowExecutor.skipTaskFromWorkflow(workflow.getWorkflowId(), "task_ref", null);
+
+        // The skipped task must carry the same identity fields a decider-scheduled task
+        // gets from TaskMapperContext#createTaskModel. A later rerun of the workflow
+        // updates this task and the index DAOs write task.getWorkflowType() into
+        // task_index.workflow_type, which is NOT NULL - a null there fails the rerun
+        // with a constraint violation.
+        assertEquals(1, createdTasks.size());
+        TaskModel skippedTask = createdTasks.get(0);
+        assertEquals(TaskModel.Status.SKIPPED, skippedTask.getStatus());
+        assertEquals("testDef", skippedTask.getWorkflowType());
+        assertEquals("test_task", skippedTask.getTaskDefName());
+        assertEquals(workflowTask, skippedTask.getWorkflowTask());
+        assertTrue(skippedTask.getScheduledTime() > 0);
     }
 
     @Test
@@ -2047,6 +2102,92 @@ public class TestWorkflowExecutor {
         assertEquals(new HashSet<>(), workflow.getFailedTaskNames());
     }
 
+    /**
+     * A rerun saves the task it runs again as SCHEDULED and queues it. From then on a worker can
+     * take it and finish it; the rerun must not save that task again, or it puts SCHEDULED back
+     * over the worker's COMPLETED, whose update already removed the queue message, and the task
+     * waits for the sweeper.
+     */
+    @Test
+    public void testRerunDoesNotSaveTheTaskItRunsAgainAfterQueueingIt() {
+        IDGenerator idGenerator = new IDGenerator();
+        String workflowId = idGenerator.generate();
+
+        TaskModel task1 = new TaskModel();
+        task1.setTaskType(TaskType.SIMPLE.name());
+        task1.setTaskDefName("task1");
+        task1.setReferenceTaskName("task1_ref");
+        task1.setWorkflowInstanceId(workflowId);
+        task1.setScheduledTime(System.currentTimeMillis());
+        task1.setTaskId(idGenerator.generate());
+        task1.setStatus(TaskModel.Status.COMPLETED);
+        task1.setSeq(1);
+
+        TaskModel task2 = new TaskModel();
+        task2.setTaskType(TaskType.SIMPLE.name());
+        task2.setTaskDefName("task2");
+        task2.setReferenceTaskName("task2_ref");
+        task2.setWorkflowInstanceId(workflowId);
+        task2.setScheduledTime(System.currentTimeMillis());
+        task2.setTaskId(idGenerator.generate());
+        task2.setStatus(TaskModel.Status.FAILED);
+        task2.setSeq(2);
+
+        WorkflowModel workflow = new WorkflowModel();
+        workflow.setWorkflowId(workflowId);
+        WorkflowDef workflowDef = new WorkflowDef();
+        workflowDef.setName("workflow");
+        workflowDef.setVersion(1);
+        workflow.setWorkflowDefinition(workflowDef);
+        workflow.setStatus(WorkflowModel.Status.FAILED);
+        workflow.setReasonForIncompletion("task2 failed");
+        workflow.getTasks().addAll(Arrays.asList(task1, task2));
+        when(executionDAOFacade.getWorkflowModel(workflow.getWorkflowId(), true))
+                .thenReturn(workflow);
+
+        // from the moment the task is on its queue, a worker may have finished it
+        java.util.concurrent.atomic.AtomicBoolean queued =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        List<String> savedAfterQueued = new ArrayList<>();
+        doAnswer(
+                        i -> {
+                            if (task2.getTaskId().equals(i.getArgument(1))) {
+                                queued.set(true);
+                            }
+                            return null;
+                        })
+                .when(queueDAO)
+                .push(anyString(), anyString(), anyInt(), anyLong());
+        doAnswer(
+                        i -> {
+                            if (queued.get() && i.getArgument(0) == task2) {
+                                savedAfterQueued.add("updateTask");
+                            }
+                            return null;
+                        })
+                .when(executionDAOFacade)
+                .updateTask(any());
+        doAnswer(
+                        i -> {
+                            List<TaskModel> tasks = i.getArgument(0);
+                            if (queued.get() && tasks.contains(task2)) {
+                                savedAfterQueued.add("updateTasks");
+                            }
+                            return null;
+                        })
+                .when(executionDAOFacade)
+                .updateTasks(any());
+
+        RerunWorkflowRequest rerunWorkflowRequest = new RerunWorkflowRequest();
+        rerunWorkflowRequest.setReRunFromWorkflowId(workflow.getWorkflowId());
+        rerunWorkflowRequest.setReRunFromTaskId(task2.getTaskId());
+        workflowExecutor.rerun(rerunWorkflowRequest);
+
+        assertTrue(queued.get());
+        assertEquals(TaskModel.Status.SCHEDULED, task2.getStatus());
+        assertEquals("the rerun saved the task after queueing it", List.of(), savedAfterQueued);
+    }
+
     @Test
     public void testRerunSubWorkflowWithTaskId() {
         IDGenerator idGenerator = new IDGenerator();
@@ -2596,13 +2737,13 @@ public class TestWorkflowExecutor {
         // if workflow is not in PAUSED state
         workflow.setStatus(WorkflowModel.Status.COMPLETED);
         when(executionDAOFacade.getWorkflowModel(workflowId, false)).thenReturn(workflow);
-        try {
-            workflowExecutor.resumeWorkflow(workflowId);
-        } catch (Exception e) {
-            assertTrue(e instanceof IllegalStateException);
-            verify(executionDAOFacade, never()).updateWorkflow(any(WorkflowModel.class));
-            verify(queueDAO, never()).push(anyString(), anyString(), anyInt(), anyLong());
-        }
+        ConflictException e =
+                assertThrows(
+                        ConflictException.class, () -> workflowExecutor.resumeWorkflow(workflowId));
+        assertTrue(e.getMessage().contains("is not PAUSED so cannot resume"));
+        assertTrue(e.getMessage().contains("COMPLETED"));
+        verify(executionDAOFacade, never()).updateWorkflow(any(WorkflowModel.class));
+        verify(queueDAO, never()).push(anyString(), anyString(), anyInt(), anyLong());
 
         // if workflow is already RUNNING (e.g. a racing resume call already resumed it)
         workflow.setStatus(WorkflowModel.Status.RUNNING);
@@ -2620,6 +2761,69 @@ public class TestWorkflowExecutor {
         assertTrue(workflow.getLastRetriedTime() > 0);
         verify(executionDAOFacade, times(1)).updateWorkflow(any(WorkflowModel.class));
         verify(queueDAO, times(1)).push(anyString(), anyString(), anyInt(), anyLong());
+    }
+
+    private WorkflowModel workflowForSkipTask(String workflowId, WorkflowModel.Status status) {
+        WorkflowTask workflowTask = new WorkflowTask();
+        workflowTask.setName("simple_task");
+        workflowTask.setTaskReferenceName("t1");
+        workflowTask.setType(TaskType.SIMPLE.name());
+
+        WorkflowDef workflowDef = new WorkflowDef();
+        workflowDef.setName("skip_task_workflow");
+        workflowDef.getTasks().add(workflowTask);
+
+        WorkflowModel workflow = new WorkflowModel();
+        workflow.setWorkflowId(workflowId);
+        workflow.setWorkflowDefinition(workflowDef);
+        workflow.setStatus(status);
+        when(executionDAOFacade.getWorkflowModel(workflowId, true)).thenReturn(workflow);
+        return workflow;
+    }
+
+    @Test
+    public void testSkipTaskFromWorkflowNotRunningThrowsConflict() {
+        String workflowId = "testSkipTaskNotRunningId";
+        workflowForSkipTask(workflowId, WorkflowModel.Status.COMPLETED);
+
+        ConflictException e =
+                assertThrows(
+                        ConflictException.class,
+                        () -> workflowExecutor.skipTaskFromWorkflow(workflowId, "t1", null));
+        assertTrue(e.getMessage().contains("is not running"));
+        verify(executionDAOFacade, never()).createTasks(anyList());
+    }
+
+    @Test
+    public void testSkipTaskFromWorkflowUnknownTaskRefThrowsIllegalArgument() {
+        String workflowId = "testSkipTaskUnknownRefId";
+        workflowForSkipTask(workflowId, WorkflowModel.Status.RUNNING);
+
+        IllegalArgumentException e =
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () ->
+                                workflowExecutor.skipTaskFromWorkflow(
+                                        workflowId, "does_not_exist", null));
+        assertTrue(e.getMessage().contains("does not exist in the WorkflowDefinition"));
+        verify(executionDAOFacade, never()).createTasks(anyList());
+    }
+
+    @Test
+    public void testSkipTaskFromWorkflowAlreadyProcessedThrowsConflict() {
+        String workflowId = "testSkipTaskAlreadyProcessedId";
+        WorkflowModel workflow = workflowForSkipTask(workflowId, WorkflowModel.Status.RUNNING);
+        TaskModel existing = new TaskModel();
+        existing.setReferenceTaskName("t1");
+        existing.setStatus(TaskModel.Status.IN_PROGRESS);
+        workflow.getTasks().add(existing);
+
+        ConflictException e =
+                assertThrows(
+                        ConflictException.class,
+                        () -> workflowExecutor.skipTaskFromWorkflow(workflowId, "t1", null));
+        assertTrue(e.getMessage().contains("has already been processed"));
+        verify(executionDAOFacade, never()).createTasks(anyList());
     }
 
     @Test
@@ -3033,7 +3237,7 @@ public class TestWorkflowExecutor {
         workflowExecutor.updateTask(taskResult);
         verify(queueDAO, times(1)).postpone(anyString(), anyString(), anyInt(), anyLong());
         ArgumentCaptor<TaskModel> argumentCaptor = ArgumentCaptor.forClass(TaskModel.class);
-        verify(executionDAOFacade, times(1)).updateTask(argumentCaptor.capture());
+        verify(executionDAOFacade, times(1)).updateTaskIfNotTerminal(argumentCaptor.capture());
         assertEquals(TaskModel.Status.SCHEDULED, argumentCaptor.getAllValues().get(0).getStatus());
         assertEquals(
                 taskResult.getCallbackAfterSeconds(),
@@ -3072,10 +3276,129 @@ public class TestWorkflowExecutor {
         workflowExecutor.updateTask(taskResult);
         verify(queueDAO, times(1)).postpone(anyString(), anyString(), anyInt(), anyLong());
         ArgumentCaptor<TaskModel> argumentCaptor = ArgumentCaptor.forClass(TaskModel.class);
-        verify(executionDAOFacade, times(1)).updateTask(argumentCaptor.capture());
+        verify(executionDAOFacade, times(1)).updateTaskIfNotTerminal(argumentCaptor.capture());
         assertEquals(TaskModel.Status.SCHEDULED, argumentCaptor.getAllValues().get(0).getStatus());
         assertEquals(0, argumentCaptor.getAllValues().get(0).getCallbackAfterSeconds());
         assertEquals(taskResult.getWorkerId(), argumentCaptor.getAllValues().get(0).getWorkerId());
+    }
+
+    /**
+     * A worker's IN_PROGRESS update (with a callback) and an external completion of the same task
+     * arrive together. The IN_PROGRESS update reads the task first and is slow to write it back.
+     * The store's conditional write must keep the completion: an unconditional write put the task
+     * back to SCHEDULED after it had completed.
+     */
+    @Test
+    public void testConcurrentUpdatesDoNotPutAFinishedTaskBack() throws Exception {
+        String workflowId = "race-workflow-id";
+        WorkflowModel workflow = new WorkflowModel();
+        workflow.setWorkflowId(workflowId);
+        workflow.setStatus(WorkflowModel.Status.RUNNING);
+        workflow.setWorkflowDefinition(new WorkflowDef());
+        TaskModel stored = new TaskModel();
+        stored.setTaskType(TaskType.SIMPLE.name());
+        stored.setReferenceTaskName("simpleTask");
+        stored.setWorkflowInstanceId(workflowId);
+        stored.setTaskId("race-task-id");
+        stored.setStatus(TaskModel.Status.IN_PROGRESS);
+        AtomicReference<TaskModel> store = new AtomicReference<>(stored);
+        when(executionDAOFacade.getWorkflowModel(workflowId, false)).thenReturn(workflow);
+
+        // a read returns a copy; the IN_PROGRESS update's read stalls until released
+        CountDownLatch slowReadStarted = new CountDownLatch(1);
+        CountDownLatch releaseSlowRead = new CountDownLatch(1);
+        AtomicReference<Thread> slowThread = new AtomicReference<>();
+        when(executionDAOFacade.getTaskModel(stored.getTaskId()))
+                .thenAnswer(
+                        invocation -> {
+                            TaskModel read = store.get().copy();
+                            if (Thread.currentThread() == slowThread.get()) {
+                                slowReadStarted.countDown();
+                                releaseSlowRead.await(10, TimeUnit.SECONDS);
+                            }
+                            return read;
+                        });
+        // the store's writes: the conditional one compares and sets, as a database does in one
+        // statement; the unconditional one overwrites
+        when(executionDAOFacade.updateTaskIfNotTerminal(any(TaskModel.class)))
+                .thenAnswer(
+                        invocation -> {
+                            TaskModel update = ((TaskModel) invocation.getArgument(0)).copy();
+                            while (true) {
+                                TaskModel current = store.get();
+                                if (current.getStatus().isTerminal()) {
+                                    return false;
+                                }
+                                if (store.compareAndSet(current, update)) {
+                                    return true;
+                                }
+                            }
+                        });
+        doAnswer(
+                        invocation -> {
+                            store.set(((TaskModel) invocation.getArgument(0)).copy());
+                            return null;
+                        })
+                .when(executionDAOFacade)
+                .updateTask(any(TaskModel.class));
+
+        TaskResult inProgress = new TaskResult();
+        inProgress.setWorkflowInstanceId(workflowId);
+        inProgress.setTaskId(stored.getTaskId());
+        inProgress.setStatus(TaskResult.Status.IN_PROGRESS);
+        inProgress.setCallbackAfterSeconds(60);
+        TaskResult completed = new TaskResult();
+        completed.setWorkflowInstanceId(workflowId);
+        completed.setTaskId(stored.getTaskId());
+        completed.setStatus(TaskResult.Status.COMPLETED);
+        completed.setOutputData(Map.of("result", "done"));
+
+        Thread slow = new Thread(() -> workflowExecutor.updateTask(inProgress));
+        slowThread.set(slow);
+        slow.start();
+        assertTrue(slowReadStarted.await(10, TimeUnit.SECONDS));
+        workflowExecutor.updateTask(completed); // the completion lands while the slow update waits
+        releaseSlowRead.countDown();
+        slow.join(10_000);
+
+        assertEquals(TaskModel.Status.COMPLETED, store.get().getStatus());
+        assertEquals("done", store.get().getOutputData().get("result"));
+        assertTrue(store.get().getEndTime() > 0);
+    }
+
+    @Test
+    public void testAnUpdateThatLostToAnotherOneIsIgnored() {
+        String workflowId = "test-workflow-id";
+        WorkflowModel workflow = new WorkflowModel();
+        workflow.setWorkflowId(workflowId);
+        workflow.setStatus(WorkflowModel.Status.RUNNING);
+        workflow.setWorkflowDefinition(new WorkflowDef());
+        TaskModel read = new TaskModel();
+        read.setTaskType(TaskType.SIMPLE.name());
+        read.setReferenceTaskName("simpleTask");
+        read.setWorkflowInstanceId(workflowId);
+        read.setTaskId("simple-task-id");
+        read.setStatus(TaskModel.Status.IN_PROGRESS);
+        TaskModel finished = read.copy();
+        finished.setStatus(TaskModel.Status.COMPLETED);
+        when(executionDAOFacade.getWorkflowModel(workflowId, false)).thenReturn(workflow);
+        // read IN_PROGRESS; by the write, another update had completed it
+        when(executionDAOFacade.getTaskModel(read.getTaskId())).thenReturn(read, finished);
+        when(executionDAOFacade.updateTaskIfNotTerminal(any(TaskModel.class))).thenReturn(false);
+
+        TaskResult taskResult = new TaskResult();
+        taskResult.setWorkflowInstanceId(workflowId);
+        taskResult.setTaskId(read.getTaskId());
+        taskResult.setStatus(TaskResult.Status.IN_PROGRESS);
+        taskResult.setCallbackAfterSeconds(60);
+
+        TaskModel result = workflowExecutor.updateTask(taskResult);
+
+        assertEquals(TaskModel.Status.COMPLETED, result.getStatus());
+        verify(executionDAOFacade, never()).updateTask(any(TaskModel.class));
+        verify(taskStatusListener, never()).onTaskInProgressIfEnabled(any());
+        // the update that completed the task decides the workflow; this one does not
+        verify(executionLockService, never()).acquireLock(workflowId);
     }
 
     @Test
@@ -3214,5 +3537,41 @@ public class TestWorkflowExecutor {
         }
 
         return tasks;
+    }
+
+    private TaskModel switchTaskModel(WorkflowModel workflow, String ref, String evaluatorType) {
+        WorkflowTask wt = new WorkflowTask();
+        wt.setType(TASK_TYPE_SWITCH);
+        wt.setName(ref);
+        wt.setTaskReferenceName(ref);
+        wt.setEvaluatorType(evaluatorType);
+        wt.setExpression("route");
+        TaskModel task = new TaskModel();
+        task.setTaskType(TASK_TYPE_SWITCH);
+        task.setTaskDefName(TASK_TYPE_SWITCH);
+        task.setReferenceTaskName(ref);
+        task.setWorkflowInstanceId(workflow.getWorkflowId());
+        task.setTaskId(new IDGenerator().generate());
+        task.setWorkflowTask(wt);
+        return task;
+    }
+
+    /** SWITCH evaluation happens in its mapper, so it is never put on a system-task queue. */
+    @Test
+    public void testDecisionSwitchIsNeverQueued() {
+        WorkflowModel workflow = new WorkflowModel();
+        workflow.setWorkflowId("sw-decision");
+        WorkflowDef def = new WorkflowDef();
+        def.setName("sw");
+        def.setVersion(1);
+        workflow.setWorkflowDefinition(def);
+        TaskModel regular = switchTaskModel(workflow, "r1", "decision");
+        regular.setStatus(TaskModel.Status.IN_PROGRESS); // as SwitchTaskMapper produces it
+
+        workflowExecutor.scheduleTask(workflow, List.of(regular));
+
+        verify(queueDAO, never()).push(eq(TASK_TYPE_SWITCH), anyString(), anyInt(), anyLong());
+        verify(queueDAO, never()).push(eq(TASK_TYPE_SWITCH), anyString(), anyLong());
+        assertEquals(TaskModel.Status.IN_PROGRESS, regular.getStatus());
     }
 }

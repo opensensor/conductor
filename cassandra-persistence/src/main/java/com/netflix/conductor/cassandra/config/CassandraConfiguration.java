@@ -12,6 +12,7 @@
  */
 package com.netflix.conductor.cassandra.config;
 
+import org.conductoross.conductor.dao.schema.SchemaDAO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,6 +29,7 @@ import com.netflix.conductor.cassandra.dao.CassandraFileMetadataDAO;
 import com.netflix.conductor.cassandra.dao.CassandraMetadataDAO;
 import com.netflix.conductor.cassandra.dao.CassandraPollDataDAO;
 import com.netflix.conductor.cassandra.dao.CassandraRateLimitingDAO;
+import com.netflix.conductor.cassandra.dao.CassandraSchemaDAO;
 import com.netflix.conductor.cassandra.util.Statements;
 import com.netflix.conductor.dao.EventHandlerDAO;
 import com.netflix.conductor.dao.MetadataDAO;
@@ -37,7 +39,7 @@ import com.netflix.conductor.dao.RateLimitingDAO;
 import com.datastax.driver.core.Cluster;
 import com.datastax.driver.core.Metadata;
 import com.datastax.driver.core.Session;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(CassandraProperties.class)
@@ -92,6 +94,15 @@ public class CassandraConfiguration {
         CassandraMetadataDAO cassandraMetadataDAO =
                 new CassandraMetadataDAO(session, objectMapper, properties, statements);
         return new CacheableMetadataDAO(cassandraMetadataDAO, properties, cacheManager);
+    }
+
+    @Bean
+    public SchemaDAO cassandraSchemaDAO(
+            Session session,
+            ObjectMapper objectMapper,
+            CassandraProperties properties,
+            Statements statements) {
+        return new CassandraSchemaDAO(session, objectMapper, properties, statements);
     }
 
     @Bean

@@ -13,37 +13,26 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Download the exact previously deployed startup baseline
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 34776803146
-          name: opensensor-journal-client-d0b27cec431aa88860ff28f1461ed453155003e2
-          path: startup-baseline-artifact
-      - name: Verify and extract only the original main class for the negative control
+      - name: Verify upstream v3.34.12 startup negative control
         run: |
-          python3 - <<'PY'
-          import hashlib, pathlib, zipfile
-          matches=list(pathlib.Path('startup-baseline-artifact').rglob('*boot*.jar'))
-          assert len(matches)==1
-          data=matches[0].read_bytes()
-          assert hashlib.sha256(data).hexdigest()=='6d052af887cd4f530ec36b1cd2d4a1be99bda9ace1bd1f1c7b73d42e842b28f7'
-          with zipfile.ZipFile(matches[0]) as jar:
-              output=pathlib.Path('startup-baseline/com/netflix/conductor/Conductor.class')
-              output.parent.mkdir(parents=True)
-              output.write_bytes(jar.read('BOOT-INF/classes/com/netflix/conductor/Conductor.class'))
-          PY
+          mkdir -p startup-baseline
+          git show 334a3e572848a5ff2ec8c14bb379030b902544cc:server/src/main/java/com/netflix/conductor/Conductor.java > startup-baseline/Conductor.java
+          echo 'fcbdb7116c74c6ad0c2073ff9fbce442ca5b193e8eccba43382f776c26571b96  startup-baseline/Conductor.java' | sha256sum -c -
       - name: Check formatting and validate the ES8 client
         run: |
           ./gradlew --no-daemon --max-workers=2 :conductor-es8-persistence:spotlessCheck :conductor-es8-persistence:test :conductor-server:spotlessCheck :conductor-server:test -PindexingBackend=elasticsearch8 -PstartupBaseline="${GITHUB_WORKSPACE}/startup-baseline"
       - name: Build server artifact only
         run: |
           ./gradlew --no-daemon --max-workers=2 :conductor-server:bootJar -PindexingBackend=elasticsearch8
+          sha256sum server/build/libs/*boot*.jar
       - name: Save test reports and server JAR
         if: always()
         uses: actions/upload-artifact@v4

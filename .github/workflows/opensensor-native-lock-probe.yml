@@ -1,6 +1,15 @@
 name: OpenSensor native Redis lock probe
 on:
   workflow_dispatch:
+    inputs:
+      journal_run:
+        description: Successful journal build run ID on this exact main revision
+        required: true
+        type: string
+      jar_sha256:
+        description: SHA-256 from the journal build
+        required: true
+        type: string
 permissions:
   contents: read
   actions: read
@@ -13,21 +22,32 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
+      - name: Verify source and build before using the artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.journal_run }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e --arg sha "$GITHUB_SHA" '
+            .head_sha == $sha and .head_branch == "main" and .conclusion == "success" and
+            .event == "workflow_dispatch" and .path == ".github/workflows/opensensor-journal-client.yml"'
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 34776803146
-          name: opensensor-journal-client-d0b27cec431aa88860ff28f1461ed453155003e2
+          run-id: ${{ inputs.journal_run }}
+          name: opensensor-journal-client-${{ github.sha }}
           path: pinned-runtime
       - name: Compile isolated probe against the previously validated runtime
+        env:
+          EXPECTED: ${{ inputs.jar_sha256 }}
         run: |
           python3 - <<'PY'
-          import hashlib, pathlib, zipfile
+          import hashlib, os, pathlib, zipfile
           matches = list(pathlib.Path('pinned-runtime').rglob('*boot*.jar'))
           assert len(matches) == 1
           jar = matches[0]
-          assert hashlib.sha256(jar.read_bytes()).hexdigest() == '6d052af887cd4f530ec36b1cd2d4a1be99bda9ace1bd1f1c7b73d42e842b28f7'
+          assert hashlib.sha256(jar.read_bytes()).hexdigest() == os.environ['EXPECTED']
           target = pathlib.Path('probe-libs')
           target.mkdir()
           with zipfile.ZipFile(jar) as source:
@@ -36,7 +56,7 @@ jobs:
                       (target / pathlib.Path(name).name).write_bytes(source.read(name))
           PY
           mkdir probe-classes
-          javac --release 21 -cp 'probe-libs/*' -d probe-classes redis-lock/src/test/java/com/netflix/conductor/redislock/NativeRedisLockProbe.java
+          javac --release 25 -cp 'probe-libs/*' -d probe-classes redis-lock/src/test/java/com/netflix/conductor/redislock/NativeRedisLockProbe.java
           sha256sum redis-lock/src/test/java/com/netflix/conductor/redislock/NativeRedisLockProbe.java > probe-classes/probe-source.sha256
       - uses: actions/upload-artifact@v4
         with:
