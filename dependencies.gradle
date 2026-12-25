@@ -78,7 +78,7 @@ ext {
     // which carries CVE-2026-63337 / CVE-2026-69219 / CVE-2026-69220. 5.39.0 clears all three.
     // The override that actually forces this into the shaded jar lives in springboot-bom-overrides.gradle.
     revAmqpClient = '5.39.0'
-    revKafka = '3.9.2'
+    revKafka = '4.3.2'
     // micrometer-core carries CVE-2026-40983 / CVE-2026-40984, fixed in 1.15.12.
     revMicrometer = '1.15.12'
     // Registry artifacts (otlp / cloudwatch2 / azure-monitor / prometheus) track revMicrometer.

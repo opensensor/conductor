@@ -24,7 +24,7 @@ ext['netty.version'] = '4.1.142.Final'
 // revMicrometer. The registry artifacts are pinned separately to revMicrometerRegistry in
 // server/build.gradle and must NOT be bumped through this property — see dependencies.gradle.
 ext['micrometer.version'] = revMicrometer
-ext['kafka.version'] = '3.9.2'
+ext['kafka.version'] = revKafka
 // The Spring Boot 3.5 BOM pins com.rabbitmq:amqp-client to 5.25.0, which carries
 // CVE-2026-63337 / CVE-2026-69219 / CVE-2026-69220. This property is what actually forces
 // revAmqpClient (5.39.0) into the shaded jar — the amqp module's explicit version is otherwise
